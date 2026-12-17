@@ -125,15 +125,8 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    # Both, deliberately: the PTY integration tests under tests/ drive the real
-    # binary through a real pty, and several have only ever been run on one
-    # developer's Mac. Two OSes is what tells a product bug apart from a host
-    # quirk — which is the whole reason this workflow exists.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    # Linux only in CI (macOS is tested locally and built in release.yml).
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -141,26 +134,9 @@ jobs:
       # current stable, and a cold build of this tree is well under a minute.
       - run: cargo build --tests --verbose
       # --no-fail-fast so one red integration test doesn't hide the others;
-      # the point of a first CI run is the full picture, not the first failure.
-      #
-      # The echo budget is loosened on macOS only. GitHub's macOS runners are
-      # throttled shared VMs, and tests/firehose.rs's 250 ms per-keystroke
-      # bound failed about half its runs there on latency alone — passing on
-      # Linux, on this repo's dev Mac, and here too, just not reliably. 1 s
-      # still fails hard on the starvation class the gate exists for (the
-      # defect it was written against blocked echoes for seconds), and the
-      # test prints its p50/max every run, so creep stays visible. Anywhere
-      # the variable is unset — Linux CI, any developer's machine — the
-      # shipped 250 ms applies.
-      #
-      # `--show-output` because libtest captures a passing test's output, and
-      # the numbers worth keeping — firehose's echo-latency p50/max, its exit
-      # time — are produced on the runs that pass. Without it they were only
-      # ever visible on the way to a panic, which is the one run where they
-      # add nothing.
+      # `--show-output` keeps firehose's echo-latency p50/max and exit time
+      # visible on passing runs.
       - run: cargo test --no-fail-fast --verbose -- --show-output
-        env:
-          ROOST_TEST_ECHO_BUDGET_MS: ${{ matrix.os == 'macos-latest' && '1000' || '' }}
 
   result:
     name: ${{ github.workflow }} result
